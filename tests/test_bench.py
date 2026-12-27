@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from agentdiff.bench import (
     load_corpus,
     metrics_to_row,
     run_benchmark,
+    scoreboard,
 )
 from agentdiff.models import Category, Severity
 from agentdiff.reviewer import LLMError
@@ -169,3 +171,11 @@ def test_load_corpus_rejects_missing_files(tmp_path: Path) -> None:
     (case_dir / "patch.diff").write_text("x")
     with pytest.raises(ValueError):
         load_corpus(tmp_path)
+
+
+def test_committed_scoreboards_match_the_result_files() -> None:
+    root = CORPUS.parents[1]
+    files = sorted((root / "bench" / "results").glob("*.json"))
+    table = scoreboard([json.loads(p.read_text()) for p in files])
+    assert table in (root / "README.md").read_text()
+    assert (root / "bench" / "RESULTS.md").read_text().endswith(table)

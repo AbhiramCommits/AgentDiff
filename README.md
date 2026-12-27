@@ -1,125 +1,125 @@
 # agentdiff
 
-agentdiff reviews git diffs with an LLM and refuses to trust it. Every suggested patch is
-checked out into an isolated `git worktree`, the repository's own pytest suite is run before and
-after, and a suggestion is only accepted if the tests still pass and coverage does not drop.
-Rejected suggestions never fail the build — that is the whole point of the gate. A second
-LLM pass generates a regression test for accepted patches, which must fail on the old code and
-pass on the new one; otherwise the finding is flagged `unverified` and its confidence is cut in
-half. Every review, gate decision, token, and cent of cost is recorded and exported as Prometheus
-metrics, and a 12-case seeded-bug corpus benchmarks the reviewer so the model can be scored
-instead of trusted.
+agentdiff reviews git diffs with an LLM and doesn't take its word for anything. It applies every suggested
+patch in a separate `git worktree` and runs the repository's own tests before and after. A patch is accepted
+only if the tests pass and coverage does not drop.
 
-## Architecture
+I ran the reviews on DeepSeek's API. The worktrees and tests ran on an 8-core laptop.
+
+## Results
+
+I scored the reviewer on two sets of small Python diffs, reviewing each diff three times:
+
+- `corpus`: 8 diffs with one bug each and 4 clean diffs.
+- `corpus_hard`: 6 diffs with one bug each, hidden among harmless edits. I added it after reading the errors
+  of the first run.
+
+A finding counts as correct only if the file, the lines and the category all match the label.
+
+<!-- SCOREBOARD_START -->
+| corpus | config | reviews | precision | recall | F1 | bug located (any category) | false alarms per clean diff | mean latency | mean cost | failed calls |
+|---|---|---|---|---|---|---|---|---|---|---|
+| corpus | deepseek-flash@v1@high | 36 | 0.58 | 0.75 | 0.65 | 24 of 24 | 0.33 | 2.7 s | $0.00036 | 0 |
+| corpus | deepseek-v4-pro@v1@high | 36 | 0.65 | 0.62 | 0.64 | 21 of 24 | 0.00 | 10.6 s | $0.00195 | 1 |
+| corpus | deepseek-flash@v1@low | 36 | 0.56 | 0.62 | 0.59 | 21 of 24 | 0.08 | 2.1 s | $0.00025 | 0 |
+| corpus_hard | deepseek-v4-pro@v1@high | 18 | 0.89 | 0.89 | 0.89 | 18 of 18 | 0.00 | 19.7 s | $0.00414 | 0 |
+| corpus_hard | deepseek-flash@v1@high | 18 | 0.70 | 0.89 | 0.78 | 18 of 18 | 0.00 | 4.2 s | $0.00067 | 0 |
+| corpus_hard | deepseek-flash@v1@low | 18 | 0.65 | 0.83 | 0.73 | 16 of 18 | 0.00 | 3.4 s | $0.00052 | 0 |
+
+What the gate did with every finding:
+
+| corpus | config | findings | no patch | did not apply | tests failed | coverage dropped | accepted | verified by a test |
+|---|---|---|---|---|---|---|---|---|
+| corpus | deepseek-flash@v1@high | 31 | 8 | 4 | 0 | 3 | 16 | 15 |
+| corpus | deepseek-v4-pro@v1@high | 23 | 3 | 0 | 0 | 3 | 17 | 11 |
+| corpus | deepseek-flash@v1@low | 27 | 8 | 0 | 1 | 3 | 15 | 14 |
+| corpus_hard | deepseek-v4-pro@v1@high | 18 | 0 | 6 | 0 | 3 | 9 | 8 |
+| corpus_hard | deepseek-flash@v1@high | 23 | 5 | 2 | 0 | 2 | 14 | 13 |
+| corpus_hard | deepseek-flash@v1@low | 23 | 5 | 3 | 0 | 3 | 12 | 12 |
+<!-- SCOREBOARD_END -->
+
+Prices are DeepSeek's off-peak rates. Every review, finding and patch is in `bench/results/`.
+
+**What the worktree check caught.** One patch for the removed lock wrapped the counter in `with lock:`, but the
+diff had already deleted `lock`. It read like a correct fix, and the tests failed on it.
+
+**What the check got wrong.** It rejected every fix for the mutable default argument, although
+the fix is right. It adds a line that no test reaches, so coverage drops. The re-raise in `retry_hides_last_error`
+failed the same way.
+
+### Errors in the first run
+
+| What went wrong | Example | What I did |
+|---|---|---|
+| Right bug, other category | a leaked file is labelled "performance", the model says "correctness" | kept the strict score, added the "any category" column |
+| Style remarks on clean diffs | "helper is defined after its caller" | nothing, they stay false alarms |
+| Extra remarks on buggy diffs | "no test covers this" | nothing, they stay false alarms |
+| Patch does not apply | the `---` and `+++` lines are missing | the gate now adds them |
+
+The first run is in `bench/results/first_run/`. There, 44 of 91 findings had a patch that did not apply. After the
+fix it was 4 of 81 on the same diffs. The model writes new patches each time, so the two runs are not identical.
+
+That run also showed two bugs of mine. `bench --model` only changed the label, not the model. And the gate
+rejected every fix for a repository whose tests were already failing.
+
+## Validated and not validated
+
+Validated:
+- Live reviews and patches from two DeepSeek models.
+- Accepting, rejecting and test generation on real git worktrees.
+- The API, database and metrics, by tests against PostgreSQL in CI. These tests use a fake model.
+
+Not validated:
+- Claude models. They are the default in the code, but I have not run them.
+- Large or real pull requests. The diffs here are under 30 lines.
+- The GitHub Action with a real key. In CI it loads and then skips the review, because no key is set.
+
+## How to run
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+export ANTHROPIC_API_KEY=...
+export ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic   # leave out for Claude
+
+python -m agentdiff review --base main --head HEAD
+python -m agentdiff gate --base main --head HEAD --fail-on blocker
+python -m agentdiff bench --model deepseek-flash --effort low --repeats 3 --gate
+```
+
+`gate` exits with 1 only when an accepted finding reaches `--fail-on`. Set `MODEL_ID` and `EFFORT` to choose the
+model for `review` and `gate`.
+
+`cp .env.example .env && make up` starts the API, PostgreSQL and Prometheus. The dashboard is at
+http://localhost:8000 and the API docs are at `/docs`. The tests need PostgreSQL (`TEST_DATABASE_URL`).
+
+## How it works
 
 ```mermaid
 flowchart LR
-    A[git diff] --> B[reviewer<br/>claude structured output]
-    B --> C[(review_runs<br/>findings)]
-    C --> D[gate<br/>per-finding]
-    D --> E[git worktree at head_sha]
-    E --> F[pytest --cov baseline]
-    F --> G{git apply --3way}
-    G -- fails --> H[reject<br/>patch_did_not_apply]
-    G -- applies --> I[pytest --cov after]
-    I --> J{tests pass and<br/>coverage >= baseline}
-    J -- no --> K[reject<br/>tests_failed / coverage_dropped]
-    J -- yes --> L[generated regression test<br/>must fail-before / pass-after]
-    L --> M[accept or unverified]
-    H --> O[(gate_results)]
-    K --> O
-    M --> O
-    B --> P[prometheus metrics<br/>/metrics]
-    O --> P
-    P --> Q[GET /stats + dashboard]
-    C --> Q
+    A[git diff] --> B[reviewer]
+    B --> C[patch for each finding]
+    C --> D[worktree: tests before]
+    D --> E{applies?}
+    E -- no --> R[reject]
+    E -- yes --> F[tests after]
+    F -- fail or lower coverage --> R
+    F -- pass --> G[accept]
+    G --> H[write a test that fails before and passes after]
 ```
 
-## Quickstart
-
-```bash
-cp .env.example .env          # fill in ANTHROPIC_API_KEY
-make up                       # postgres + api + prometheus on :8000/:9090
-```
-
-- API + dashboard: http://localhost:8000 (dashboard at `/`, docs at `/docs`)
-- Metrics: http://localhost:8000/metrics (Prometheus scrapes it automatically)
-- Test and lint: `make test`, `make cov` (80% floor locally; CI enforces 85%)
-
-## CLI
-
-```bash
-python -m agentdiff review --base main --head HEAD              # colored findings table
-python -m agentdiff review --base main --head HEAD --json       # raw JSON
-python -m agentdiff gate --base main --head HEAD                # review + gate summary
-python -m agentdiff gate --base main --head HEAD --fail-on blocker   # exit 1 on accepted blockers
-python -m agentdiff bench --model claude-opus-5 --effort high   # benchmark + scoreboard
-python -m agentdiff serve --port 8000                           # run the API
-```
-
-`gate` exits non-zero only when an **accepted** finding meets or exceeds `--fail-on`
-(`blocker|major|minor`, default `major`). Rejected suggestions never fail the build.
-
-## API
-
-| Method | Path | Description |
-| --- | --- | --- |
-| `POST` | `/api/v1/reviews` | Review a diff. Body: `{repo, base_sha, head_sha, diff, repo_context?}`. Returns 201 with the run and its findings. `?gate=true` chains review-then-gate. |
-| `GET` | `/api/v1/reviews` | Run history. `?repo=&limit=` |
-| `GET` | `/api/v1/reviews/{id}` | One run with findings and gate results. |
-| `POST` | `/api/v1/reviews/{id}/gate` | Gate every finding (own worktree per finding, bounded concurrency). 409 unless the run is `complete`. |
-| `GET` | `/api/v1/benchmarks` | Benchmark result history. |
-| `GET` | `/api/v1/benchmarks/compare?a=model@prompt@effort&b=...` | Latest results per config plus metric deltas. |
-| `GET` | `/healthz` | Liveness + DB ping. |
-| `GET` | `/metrics` | Prometheus exposition. |
-| `GET` | `/stats?days=7` | JSON rollup: runs, acceptance rate, rejection reasons, cost, p50/p95 latency, coverage delta, benchmark false-positive rate. |
-
-## Dashboard
-
-![agentdiff dashboard](docs/dashboard-screenshot.png)
-
-Single-file Jinja2 + vanilla JS (no build step) at `/`. Polls `/stats` every 5s and renders
-acceptance/rejection, rejection reasons, cost over time, latency percentiles, and the latest
-benchmark precision/recall per config. Light and dark mode via `prefers-color-scheme`; every axis
-is labeled with units.
-
-## Benchmark scoreboard
-
-Live numbers from `bench/corpus/` (8 seeded bugs + 4 clean cases), written by
-`python -m agentdiff bench`:
-
-<!-- SCOREBOARD_START -->
-| config | TP | FP | FN | precision | recall | f1 | mean_latency_ms | mean_cost_usd | clean_fp_rate | cases | clean_cases |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-
-**No live run yet** — the harness and corpus are in place, but the Anthropic account attached
-to the project key has no credit balance, so no real numbers have been recorded.
-<!-- SCOREBOARD_END -->
-
-A low score is a finding about the reviewer, not a bug in the harness.
+If the repository's own tests failed before the patch and pass after it, that already verifies the fix, and no
+new test is written.
 
 ## Limitations
 
-- **Patch application**: `git apply --3way` may partially merge a patch whose context lines have
-  drifted; patches that add or delete whole files are not attempted. A patch that applies and
-  passes tests can still change behavior in ways the suite does not observe.
-- **Non-determinism**: LLM output, generated regression tests, and test-suite timing vary across
-  runs. A finding accepted once may be rejected on a rerun, and vice versa.
-- **Cost**: every review makes two LLM calls (review + verification) at up to 16k output tokens;
-  gating adds a full pytest run per finding. Check `agentdiff_cost_usd_total` before wiring the
-  gate into a busy repo.
-- **What the gate cannot catch**: bugs with no test coverage (it only re-runs the existing
-  suite), flaky tests that pass on the worktree but not in production, semantic regressions that
-  keep coverage flat, and defects outside the changed lines. The gate verifies "does not break
-  the suite" — it is not a proof of correctness.
-- **Fork PRs**: the GitHub Action needs `ANTHROPIC_API_KEY`; on forks (no secrets) it skips with
-  a warning rather than failing.
+- The corpus is small and synthetic: 18 diffs, all short Python files. The bugs are textbook ones that a model
+  has probably seen.
+- An AI model wrote the six harder diffs and their labels. No person checked them.
+- The answers change between runs, so small differences between the models mean little.
+- The gate shows that a patch does not break the tests. It does not prove that the patch is right.
 
-## Development
+## What I learned
 
-```bash
-python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # or make install
-make test                                                       # 105 tests, incl. real git+pytest gate fixtures
-ruff check agentdiff tests && mypy agentdiff
-docker compose up --build
-```
+- TODO
+- TODO
+- TODO

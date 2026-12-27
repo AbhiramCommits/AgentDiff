@@ -33,10 +33,16 @@ ResponseT = TypeVar("ResponseT", bound=BaseModel)
 PROMPT_VERSION = "v1"
 MAX_TOKENS = 16000
 
-MODEL_PRICING: dict[str, tuple[float, float]] = {
-    "claude-opus-5": (5.00, 25.00),
-    "claude-sonnet-5": (2.00, 10.00),
-    "claude-haiku-4-5": (1.00, 5.00),
+CACHE_WRITE_FACTOR = 1.25
+
+# US dollars per million tokens: input, output, cache read. DeepSeek is the off-peak
+# price of 2026-12-27; it doubles on weekdays at 01-04 and 06-10 UTC.
+MODEL_PRICING: dict[str, tuple[float, float, float]] = {
+    "claude-opus-5": (5.00, 25.00, 0.50),
+    "claude-sonnet-5": (2.00, 10.00, 0.20),
+    "claude-haiku-4-5": (1.00, 5.00, 0.10),
+    "deepseek-flash": (0.15, 0.60, 0.003),
+    "deepseek-v4-pro": (0.66, 1.98, 0.022),
 }
 
 SYSTEM_PROMPT = f"""You are an expert software engineer performing a rigorous code review of a git diff.
@@ -113,12 +119,32 @@ class ReviewOutcome:
     latency_ms: int
 
 
-def compute_cost_usd(model_id: str, input_tokens: int, output_tokens: int) -> Decimal:
-    input_per_mtok, output_per_mtok = MODEL_PRICING.get(model_id, (0.0, 0.0))
-    total_mtok_usd = Decimal(input_tokens) * Decimal(str(input_per_mtok)) + Decimal(
-        output_tokens
-    ) * Decimal(str(output_per_mtok))
-    return (total_mtok_usd / Decimal(1_000_000)).quantize(Decimal("0.000001"))
+def compute_cost_usd(
+    model_id: str,
+    input_tokens: int,
+    output_tokens: int,
+    cache_read_tokens: int = 0,
+    cache_write_tokens: int = 0,
+) -> Decimal:
+    prices = MODEL_PRICING.get(model_id, (0.0, 0.0, 0.0))
+    per_input, per_output, per_cache_read = (Decimal(str(p)) for p in prices)
+    total = (
+        input_tokens * per_input
+        + output_tokens * per_output
+        + cache_read_tokens * per_cache_read
+        + cache_write_tokens * per_input * Decimal(str(CACHE_WRITE_FACTOR))
+    )
+    return (total / Decimal(1_000_000)).quantize(Decimal("0.000001"))
+
+
+def usage_cost_usd(model_id: str, usage: Any) -> Decimal:
+    return compute_cost_usd(
+        model_id,
+        usage.input_tokens,
+        usage.output_tokens,
+        usage.cache_read_input_tokens or 0,
+        getattr(usage, "cache_creation_input_tokens", None) or 0,
+    )
 
 
 class Reviewer:
@@ -133,9 +159,11 @@ class Reviewer:
     def _get_client(self) -> AsyncAnthropic:
         if self._client is not None:
             return self._client
-        if self.settings.anthropic_api_key:
-            return AsyncAnthropic(api_key=self.settings.anthropic_api_key)
-        return AsyncAnthropic()
+        self._client = AsyncAnthropic(
+            api_key=self.settings.anthropic_api_key,
+            base_url=self.settings.anthropic_base_url,
+        )
+        return self._client
 
     def _build_system_text(self, repo_context: str | None) -> str:
         text = SYSTEM_PROMPT
@@ -185,7 +213,32 @@ class Reviewer:
         thinking = {"type": "adaptive"}
         effort = effort or self.settings.effort
         try:
-            if hasattr(client.messages, "parse"):
+            if self.settings.anthropic_base_url:
+                # Other providers ignore output_format, but they do follow a forced tool call.
+                response = await client.messages.create(
+                    model=model_id,
+                    max_tokens=max_tokens,
+                    output_config=cast(Any, {"effort": effort}),
+                    system=cast(Any, system_blocks),
+                    messages=cast(Any, messages),
+                    tools=cast(
+                        Any,
+                        [
+                            {
+                                "name": "report",
+                                "description": "Return the result.",
+                                "input_schema": response_model.model_json_schema(),
+                            }
+                        ],
+                    ),
+                    tool_choice={"type": "tool", "name": "report"},
+                )
+                reports = [b.input for b in response.content if b.type == "tool_use"]
+                if not reports:
+                    raise LLMError("model returned no structured output")
+                result = response_model.model_validate(reports[0])
+                usage = response.usage
+            elif hasattr(client.messages, "parse"):
                 parsed = await client.messages.parse(
                     model=model_id,
                     max_tokens=max_tokens,
@@ -195,9 +248,9 @@ class Reviewer:
                     system=cast(Any, system_blocks),
                     messages=cast(Any, messages),
                 )
-                result = parsed.parsed_output
-                if result is None:
+                if parsed.parsed_output is None:
                     raise LLMError("model returned no structured output")
+                result = parsed.parsed_output
                 usage = parsed.usage
             else:
                 response = await client.messages.create(
@@ -232,9 +285,7 @@ class Reviewer:
         TOKENS.labels(model=model_id, kind="cache_read").inc(
             usage.cache_read_input_tokens or 0
         )
-        COST.labels(model=model_id).inc(
-            float(compute_cost_usd(model_id, usage.input_tokens, usage.output_tokens))
-        )
+        COST.labels(model=model_id).inc(float(usage_cost_usd(model_id, usage)))
         return result, usage
 
     async def review(
@@ -275,7 +326,7 @@ class Reviewer:
                 input_tokens = usage.input_tokens
                 output_tokens = usage.output_tokens
                 cache_read_tokens = usage.cache_read_input_tokens or 0
-                cost_usd = compute_cost_usd(model_id, input_tokens, output_tokens)
+                cost_usd = usage_cost_usd(model_id, usage)
 
                 REVIEW_LATENCY.labels(
                     model=model_id, prompt_version=PROMPT_VERSION

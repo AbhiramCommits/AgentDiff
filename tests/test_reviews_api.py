@@ -94,7 +94,7 @@ async def test_create_review_persists_cost_from_usage() -> None:
         resp = await ac.post("/api/v1/reviews", json=payload())
 
     assert resp.status_code == 201
-    assert float(resp.json()["cost_usd"]) == 0.01
+    assert float(resp.json()["cost_usd"]) == 0.01025
 
     async with app.state.session_factory() as session:
         run = (
@@ -102,7 +102,7 @@ async def test_create_review_persists_cost_from_usage() -> None:
                 select(ReviewRun).where(ReviewRun.id == resp.json()["id"])
             )
         ).scalar_one()
-        assert run.cost_usd == Decimal("0.010000")
+        assert run.cost_usd == Decimal("0.010250")
 
 
 async def test_create_review_malformed_response_returns_502() -> None:

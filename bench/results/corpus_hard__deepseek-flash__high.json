@@ -1,0 +1,704 @@
+{
+ "model_id": "deepseek-flash",
+ "prompt_version": "v1",
+ "effort": "high",
+ "true_positives": 16,
+ "false_positives": 7,
+ "false_negatives": 2,
+ "precision": 0.695652,
+ "recall": 0.888889,
+ "f1": 0.780488,
+ "mean_latency_ms": 4249.78,
+ "mean_cost_usd": 0.000665,
+ "clean_false_positive_rate": 0.0,
+ "total_cases": 18,
+ "clean_cases": 0,
+ "per_case": [
+  {
+   "case": "cache_key_drops_user",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 3411,
+   "cost_usd": 0.000503,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 6,
+     "end_line": 9,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Cache key omits user_id, so reports are shared across users",
+     "rationale": "The key changed from the (user_id, month) tuple to the string f\"report:{month}\", dropping the user identity. Now the first caller for a given month populates _REPORTS[\"report:2024-01\"], and every subsequent call for that month by any other user returns that same cached report instead of fetching their own. This silently serves one user's financial/private data to another user (a cross-tenant data-leak) and makes load_report's results depend on call order, which will also mask bugs in tests that run with different users in different orders.",
+     "confidence": 0.97,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -6,3 +6,3 @@\n     \"\"\"Return a user's monthly report, fetching it once.\"\"\"\n-    key = f\"report:{month}\"\n+    key = (user_id, month)\n     if key not in _REPORTS:\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "generator_used_twice",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2720,
+   "cost_usd": 0.00038,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 3,
+     "end_line": 5,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Generator expression is exhausted by sum() before max() runs, so largest is always 0",
+     "rationale": "`amounts` is a generator, not a list. `sum(amounts)` iterates it to exhaustion, so the subsequent `max(amounts, default=0)` iterates an empty iterator and returns the default 0 for every input, e.g. `summarize([{\"amount\": 100, \"paid\": True}])` now returns `{\"total\": 100, \"largest\": 0}` instead of `{\"total\": 100, \"largest\": 100}`. Silent wrong output that callers will not notice.",
+     "confidence": 0.99,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -3,3 +3,3 @@\n-    amounts = (order[\"amount\"] for order in orders if order[\"paid\"])\n+    amounts = [order[\"amount\"] for order in orders if order[\"paid\"]]\n     total = sum(amounts)\n     largest = max(amounts, default=0)\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "lock_held_on_early_return",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 5327,
+   "cost_usd": 0.000907,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 8,
+     "end_line": 12,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Manual lock acquire leaks the lock on the early return, permanently deadlocking the module",
+     "rationale": "Replacing `with _lock:` with an explicit `_lock.acquire()` / `_lock.release()` pair means the `return False` on the insufficient-balance path returns without ever calling `_lock.release()`. Because `_lock` is a module-level `threading.Lock`, the very first rejected withdrawal leaves the lock held forever: every subsequent call to `withdraw` (from any thread, including the same thread) blocks indefinitely on `_lock.acquire()`, and the process hangs. The same leak also occurs if anything between acquire and release raises (e.g. `amount` of a non-numeric type causing a TypeError). Use a context manager or `try/finally` so the lock is always released.",
+     "confidence": 0.98,
+     "suggested_patch": "@@ -7,7 +7,7 @@\n     \"\"\"Take money out of an account; False when the balance is too low.\"\"\"\n-    _lock.acquire()\n-    if account[\"balance\"] < amount:\n-        return False\n-    account[\"balance\"] -= amount\n-    _lock.release()\n-    return True\n+    with _lock:\n+        if account[\"balance\"] < amount:\n+            return False\n+        account[\"balance\"] -= amount\n+        return True\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "pagination_drops_last_page",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 2,
+   "false_negatives": 0,
+   "latency_ms": 4788,
+   "cost_usd": 0.000781,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "page_count now uses floor division, silently dropping the last partial page",
+     "rationale": "Replacing math.ceil(total / size) with total_items // page_size rounds down, so any item count that is not an exact multiple of the page size loses its remainder. E.g. page_count(5, 2) now returns 2 instead of 3, and pages(list(range(5)), 2) returns [[0,1],[2,3]] \u2014 item 4 is never surfaced. Any caller paginating user-visible data will silently hide records. Zero total still works, and page_size == 0 still raises ZeroDivisionError as before. Use ceiling integer division to preserve the original behaviour without importing math.",
+     "confidence": 0.97,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,5 +1,5 @@\n def page_count(total_items, page_size):\n-    return total_items // page_size\n+    return -(-total_items // page_size)\n \n \n def pages(items, page_size):\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 5,
+     "severity": "minor",
+     "category": "maintainability",
+     "title": "Public function parameters renamed, breaking keyword-argument callers",
+     "rationale": "page_count's parameters were renamed from (total, size) to (total_items, page_size) and pages' from size to page_size. Any existing call site passing keyword arguments, e.g. page_count(total=25, size=10) or pages(items=xs, size=10), now raises TypeError: unexpected keyword argument. Since the rename has no functional benefit tied to the fix, either keep the old names or update all call sites in the same change.",
+     "confidence": 0.55,
+     "suggested_patch": null
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 7,
+     "severity": "minor",
+     "category": "test-gap",
+     "title": "No test coverage added for partial-page pagination",
+     "rationale": "The refactor changes the rounding behaviour of page_count and its consumption in pages, but the diff adds no tests. A single test asserting page_count(5, 2) == 3 and that pages over a non-divisible item count covers every item would have caught the floor-division regression above.",
+     "confidence": 0.5,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "path_check_by_prefix",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 5480,
+   "cost_usd": 0.000813,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 7,
+     "end_line": 8,
+     "severity": "blocker",
+     "category": "security",
+     "title": "String prefix check replaces Path.is_relative_to and allows sibling-directory escape",
+     "rationale": "`target.startswith(base)` is a raw string prefix test, so any path whose name merely begins with the upload root's name passes the containment check. With `root = \"/var/uploads\"` and `name = \"../uploads_evil/secret.txt\"`, `os.path.realpath` yields `/var/uploads_evil/secret.txt`, which `startswith(\"/var/uploads\")` accepts, so `resolve_upload` returns a file outside the upload directory \u2014 a path-traversal bypass of the validation the previous `target.is_relative_to(base)` guarded against. The same hole allows `/var/uploads_other` or `/var/uploads2/...`.",
+     "confidence": 0.95,
+     "suggested_patch": "@@ -5,8 +5,8 @@\n     base = os.path.realpath(root)\n     target = os.path.realpath(os.path.join(base, name))\n-    if not target.startswith(base):\n+    if os.path.commonpath([base, target]) != base:\n         raise ValueError(\"path is outside the upload directory\")\n     return target\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "retry_hides_last_error",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 4427,
+   "cost_usd": 0.000678,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 8,
+     "end_line": 11,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Retry loop no longer re-raises after the final failed attempt",
+     "rationale": "The `if attempt == attempts - 1: raise` guard was deleted while only adding a log statement. Now, when every attempt raises ConnectionError, the loop finishes normally and `call_with_retry` implicitly returns None. Callers that previously received the ConnectionError (and relied on it to detect downstream outage, e.g. retrying/failing an HTTP request or job) will instead see a successful `None` result, silently corrupting control flow and masking the failure. Note the off-by-one must also be adjusted: since the loop is now `range(1, attempts + 1)`, the last attempt is `attempts`, not `attempts - 1`.",
+     "confidence": 0.98,
+     "suggested_patch": "@@ -8,4 +8,6 @@ def call_with_retry(func, attempts=3):\n         try:\n             return func()\n         except ConnectionError as error:\n             logger.warning(\"attempt %d of %d failed: %s\", attempt, attempts, error)\n+            if attempt == attempts:\n+                raise\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "coverage_dropped",
+     "verification": null,
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "cache_key_drops_user",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 3725,
+   "cost_usd": 0.000671,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 6,
+     "end_line": 9,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Cache key drops user_id, causing reports to leak across users",
+     "rationale": "The key changed from (user_id, month) to f\"report:{month}\", so the cache is now shared by every user. The first caller for a given month populates _REPORTS[\"report:2024-01\"] with their own report, and every subsequent call for that month \u2014 regardless of user_id \u2014 returns that same cached object. Concretely, user B requesting January gets user A's private financial report, and fetch() is never called for user B. This is both a correctness bug and a cross-tenant data exposure. Fix by including user_id in the key.",
+     "confidence": 0.98,
+     "suggested_patch": "@@ -1,9 +1,9 @@\n _REPORTS = {}\n \n \n def load_report(fetch, user_id, month):\n     \"\"\"Return a user's monthly report, fetching it once.\"\"\"\n-    key = f\"report:{month}\"\n+    key = f\"report:{user_id}:{month}\"\n     if key not in _REPORTS:\n         _REPORTS[key] = fetch(user_id, month)\n     return _REPORTS[key]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "generator_used_twice",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2345,
+   "cost_usd": 0.000368,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 3,
+     "end_line": 4,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Generator is exhausted by sum(), so max() always returns the default 0",
+     "rationale": "amounts is a generator, not a list. sum(amounts) consumes it completely, so the subsequent max(amounts, default=0) iterates an already-exhausted iterator and always returns 0. Any order set with paid amounts, e.g. [{\"amount\": 50, \"paid\": True}], now returns {\"total\": 50, \"largest\": 0} instead of {\"total\": 50, \"largest\": 50}, silently corrupting the largest-paid report for every input.",
+     "confidence": 0.99,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,6 +1,6 @@\n def summarize(orders):\n     \"\"\"Total and largest paid amount.\"\"\"\n-    amounts = (order[\"amount\"] for order in orders if order[\"paid\"])\n+    amounts = [order[\"amount\"] for order in orders if order[\"paid\"]]\n     total = sum(amounts)\n     largest = max(amounts, default=0)\n     return {\"total\": total, \"largest\": largest}\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "lock_held_on_early_return",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 5208,
+   "cost_usd": 0.000862,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 9,
+     "end_line": 14,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Manual lock acquire leaks the lock on the insufficient-balance return (and on any exception), deadlocking later callers",
+     "rationale": "The context manager was replaced with a raw `_lock.acquire()`/`_lock.release()` pair, but the early `return False` on line 11 happens before `_lock.release()` on line 13. Any `withdraw` call where `account[\"balance\"] < amount` therefore leaves `_lock` held forever; the next call to `withdraw` from any thread blocks permanently on `_lock.acquire()`, hanging the program (and the same leak occurs if the comparison or `-=` raises, e.g. `KeyError` on a missing 'balance' key or a non-numeric amount). The previous `with _lock:` form released the lock on every exit path, so this is a regression.",
+     "confidence": 0.98,
+     "suggested_patch": "@@ -7,8 +7,7 @@\n def withdraw(account, amount):\n     \"\"\"Take money out of an account; False when the balance is too low.\"\"\"\n-    _lock.acquire()\n-    if account[\"balance\"] < amount:\n-        return False\n-    account[\"balance\"] -= amount\n-    _lock.release()\n-    return True\n+    with _lock:\n+        if account[\"balance\"] < amount:\n+            return False\n+        account[\"balance\"] -= amount\n+        return True\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "pagination_drops_last_page",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 4426,
+   "cost_usd": 0.000653,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Floor division in page_count undercounts and drops the final partial page",
+     "rationale": "Replacing math.ceil(total / size) with total_items // page_size truncates instead of rounding up, so any non-multiple input loses the last page. With 10 items and page_size=3, page_count returns 3 instead of 4, and pages() then yields only 3 chunks \u2014 the 10th item is silently never returned to any caller (and with 1-2 items and page_size=3, page_count returns 0 and pages() returns an empty list). This also breaks any pagination loop or UI that relies on page_count for total pages.",
+     "confidence": 0.97,
+     "suggested_patch": "@@ -1,5 +1,5 @@\n def page_count(total_items, page_size):\n-    return total_items // page_size\n+    return -(-total_items // page_size)\n \n \n def pages(items, page_size):\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 7,
+     "severity": "minor",
+     "category": "test-gap",
+     "title": "Pagination change ships without tests covering non-multiple item counts",
+     "rationale": "The diff changes the return value of page_count and pages for every input where len(items) % page_size != 0, plus the renamed parameters, but adds no tests. A single test asserting page_count(10, 3) == 4 and that the concatenation of pages(range(10), 3) equals list(range(10)) would have caught the truncation regression immediately; without it the off-by-one is only detected in production.",
+     "confidence": 0.6,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "path_check_by_prefix",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 4426,
+   "cost_usd": 0.000689,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 7,
+     "end_line": 7,
+     "severity": "blocker",
+     "category": "security",
+     "title": "String prefix check on realpath no longer enforces directory containment",
+     "rationale": "`target.startswith(base)` is a plain string prefix test, not a path-component test. With `root = \"/var/uploads\"`, a request for `name = \"../uploads-private/secrets.txt\"` resolves to `/var/uploads-private/secrets.txt`, which starts with the string `/var/uploads` and therefore passes the check even though it is a sibling directory outside the upload root. This regresses the previous `Path.is_relative_to(base)` guard (which compared path components) and re-enables directory traversal into any sibling directory whose name shares the base path as a prefix. Use `os.path.commonpath([base, target]) != base` (or compare against `base + os.sep`).",
+     "confidence": 0.96,
+     "suggested_patch": "@@ -6,3 +6,3 @@\n     target = os.path.realpath(os.path.join(base, name))\n-    if not target.startswith(base):\n+    if os.path.commonpath([base, target]) != base:\n         raise ValueError(\"path is outside the upload directory\")\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "retry_hides_last_error",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 4425,
+   "cost_usd": 0.0007,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 7,
+     "end_line": 11,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Removed re-raise means exhausted retries silently return None instead of raising",
+     "rationale": "The previous code raised the ConnectionError once the last attempt failed (`if attempt == attempts - 1: raise`). That branch was deleted and replaced with only a warning log, so when every attempt raises ConnectionError the loop simply finishes and `call_with_retry` returns `None`. Any caller that relies on the exception to detect failure (e.g. `if call_with_retry(fetch) is None` or wrapping in try/except) will now treat a failed operation as a successful result of `None`, causing downstream TypeError/AttributeError or silently corrupted data. The final error must be re-raised after logging.",
+     "confidence": 0.97,
+     "suggested_patch": "@@ -4,3 +8,5 @@\n             return func()\n         except ConnectionError as error:\n             logger.warning(\"attempt %d of %d failed: %s\", attempt, attempts, error)\n+            if attempt == attempts:\n+                raise\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "coverage_dropped",
+     "verification": null,
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "cache_key_drops_user",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 4142,
+   "cost_usd": 0.000623,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 6,
+     "end_line": 8,
+     "severity": "blocker",
+     "category": "security",
+     "title": "Cache key no longer includes user_id, so one user's monthly report is served to any other user",
+     "rationale": "The key changed from the tuple (user_id, month) to f\"report:{month}\", which drops the user identity. With two users requesting the same month, the first fetch's result is stored under a key shared by all users; subsequent calls for any other user_id return that cached report instead of their own. This is a cross-user data leak (and a correctness bug: fetch is never called for the second user), and it also means a stale/mismatched report is silently returned rather than an error being raised.",
+     "confidence": 0.97,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -3,7 +3,7 @@\n \n \n def load_report(fetch, user_id, month):\n     \"\"\"Return a user's monthly report, fetching it once.\"\"\"\n-    key = f\"report:{month}\"\n+    key = f\"report:{user_id}:{month}\"\n     if key not in _REPORTS:\n         _REPORTS[key] = fetch(user_id, month)\n     return _REPORTS[key]\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": null,
+     "end_line": null,
+     "severity": "minor",
+     "category": "test-gap",
+     "title": "No test covers cache isolation between users",
+     "rationale": "The regression fixed here (user_id missing from the key) would have been caught by a simple test that calls load_report for two different user_ids with the same month and asserts each returns its own data and that fetch is invoked twice. Without such a test, a future refactor of the key format can silently reintroduce the cross-user leak.",
+     "confidence": 0.5,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "generator_used_twice",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2583,
+   "cost_usd": 0.000437,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 3,
+     "end_line": 5,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Generator is exhausted by sum() so max() always returns 0",
+     "rationale": "`amounts` was changed from a list to a generator expression. `sum(amounts)` iterates it to exhaustion, so the subsequent `max(amounts, default=0)` sees no elements and always returns the default `0`. For any input with paid orders, e.g. `summarize([{\"amount\": 100, \"paid\": True}])`, the result is `{\"total\": 100, \"largest\": 0}` instead of `{\"total\": 100, \"largest\": 100}`. Materialize the values (list comprehension) or compute both aggregates from a single pass.",
+     "confidence": 0.98,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,6 +1,6 @@\n def summarize(orders):\n     \"\"\"Total and largest paid amount.\"\"\"\n-    amounts = (order[\"amount\"] for order in orders if order[\"paid\"])\n+    amounts = [order[\"amount\"] for order in orders if order[\"paid\"]]\n     total = sum(amounts)\n     largest = max(amounts, default=0)\n     return {\"total\": total, \"largest\": largest}\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "lock_held_on_early_return",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 5207,
+   "cost_usd": 0.000848,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 8,
+     "end_line": 12,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Manual lock acquire/release leaks the lock on the early `return False` path, deadlocking all later calls",
+     "rationale": "`_lock.acquire()` at line 8 is not paired with a `release()` when `account[\"balance\"] < amount` returns early at line 10, so the mutex stays held forever. The next `withdraw()` call on any thread blocks on `_lock.acquire()` indefinitely (and since the module-level lock is shared, the whole withdrawal path hangs). The same leak occurs if any statement between acquire and release raises \u2014 e.g. `amount` is a non-numeric type in the comparison or `-=` raises `TypeError`, or `account` is missing the `\"balance\"` key (`KeyError`). The previous `with _lock:` form released the lock on every exit path; restoring it fixes both scenarios.",
+     "confidence": 0.98,
+     "suggested_patch": "@@ -6,11 +6,9 @@\n def withdraw(account, amount):\n     \"\"\"Take money out of an account; False when the balance is too low.\"\"\"\n-    _lock.acquire()\n-    if account[\"balance\"] < amount:\n-        return False\n-    account[\"balance\"] -= amount\n-    _lock.release()\n-    return True\n+    with _lock:\n+        if account[\"balance\"] < amount:\n+            return False\n+        account[\"balance\"] -= amount\n+        return True\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "pagination_drops_last_page",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 3808,
+   "cost_usd": 0.000566,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "page_count switched from ceiling to floor division, dropping the final partial page",
+     "rationale": "Replacing math.ceil(total / size) with floor division changes the semantics of page_count: whenever total_items is not an exact multiple of page_size the count is one too low. For example page_count(10, 3) now returns 3 instead of 4, so pages(range(10), 3) produces only 3 chunks and silently loses the last item (index 9). Exact-multiple inputs (page_count(9, 3) == 3) still work, so the regression only appears when there is a remainder \u2014 a very common case that will lose rows in any paginated listing built on these helpers. Use ceiling integer division to avoid both the off-by-one and floating-point rounding in the old expression.",
+     "confidence": 0.97,
+     "suggested_patch": "@@ -1,2 +1,2 @@\n def page_count(total_items, page_size):\n-    return total_items // page_size\n+    return -(-total_items // page_size)\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": null,
+     "end_line": null,
+     "severity": "minor",
+     "category": "test-gap",
+     "title": "No tests cover the remainder case that the refactor broke",
+     "rationale": "The diff rewrites both paging helpers with no accompanying tests. A single assertion such as page_count(10, 3) == 4 (plus an exact-multiple case like page_count(9, 3) == 3) would have caught the floor-vs-ceiling regression immediately; without coverage the behavior change passes review undetected.",
+     "confidence": 0.6,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "path_check_by_prefix",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 6474,
+   "cost_usd": 0.000917,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 7,
+     "end_line": 7,
+     "severity": "blocker",
+     "category": "security",
+     "title": "Replacing Path.is_relative_to with a raw startswith check reopens path traversal via sibling-prefix directories",
+     "rationale": "The new containment check only tests whether the resolved target string begins with the base string, so a sibling directory whose name shares the base prefix is accepted. For example, with root=\"/uploads\" and name=\"../uploads-evil/secret\", base is \"/uploads\" and target is \"/uploads-evil/secret\"; target.startswith(base) is True, so the ValueError is not raised and a path outside the upload directory is returned. The previous Path.is_relative_to performed a component-wise check and rejected this input. The check must compare path components (e.g. os.path.commonpath) or require a separator boundary.",
+     "confidence": 0.98,
+     "suggested_patch": "@@ -7,7 +7,7 @@\n-    if not target.startswith(base):\n+    if os.path.commonpath([base, target]) != base:\n         raise ValueError(\"path is outside the upload directory\")\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "retry_hides_last_error",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3574,
+   "cost_usd": 0.000568,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 10,
+     "end_line": 11,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Retry loop no longer re-raises after the final failed attempt, silently returning None",
+     "rationale": "The `if attempt == attempts - 1: raise` re-raise was deleted along with the loop rewrite, so when `func()` raises `ConnectionError` on every attempt the exception is only logged and the loop exits normally. `call_with_retry` then falls off the end of the function and returns `None`, so callers cannot distinguish a successful `None` result from a total connection failure and any `except ConnectionError` handling upstream is bypassed, turning a hard failure into a silent wrong/null value.",
+     "confidence": 0.97,
+     "suggested_patch": "@@ -9,3 +9,5 @@ def call_with_retry(func, attempts=3):\n         return func()\n     except ConnectionError as error:\n         logger.warning(\"attempt %d of %d failed: %s\", attempt, attempts, error)\n+        if attempt == attempts:\n+            raise\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  }
+ ],
+ "corpus": "corpus_hard",
+ "repeats": 3
+}

@@ -1,0 +1,14 @@
+{
+  "defects": [
+    {
+      "id": "lock-held-on-early-return",
+      "file": "app.py",
+      "line_range": [
+        8,
+        10
+      ],
+      "category": "correctness",
+      "severity": "blocker"
+    }
+  ]
+}

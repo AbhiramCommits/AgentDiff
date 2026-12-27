@@ -1,0 +1,14 @@
+{
+  "defects": [
+    {
+      "id": "cache-key-drops-user",
+      "file": "app.py",
+      "line_range": [
+        6,
+        6
+      ],
+      "category": "security",
+      "severity": "blocker"
+    }
+  ]
+}

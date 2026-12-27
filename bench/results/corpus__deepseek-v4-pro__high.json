@@ -1,0 +1,944 @@
+{
+ "model_id": "deepseek-v4-pro",
+ "prompt_version": "v1",
+ "effort": "high",
+ "true_positives": 15,
+ "false_positives": 8,
+ "false_negatives": 9,
+ "precision": 0.652174,
+ "recall": 0.625,
+ "f1": 0.638298,
+ "mean_latency_ms": 10608.34,
+ "mean_cost_usd": 0.001946,
+ "clean_false_positive_rate": 0.0,
+ "total_cases": 36,
+ "clean_cases": 12,
+ "per_case": [
+  {
+   "case": "clean_comprehension",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2474,
+   "cost_usd": 0.000246,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_docstring",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2503,
+   "cost_usd": 0.000359,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_refactor",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3256,
+   "cost_usd": 0.000384,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_rename",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2970,
+   "cost_usd": 0.000325,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "comparator_boundary",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 1,
+   "latency_ms": 12395,
+   "cost_usd": 0.002089,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "mutable_default",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 5349,
+   "cost_usd": 0.001154,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 1,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Mutable default argument causes state to leak between calls",
+     "rationale": "Using `items=[]` binds a single list object at function definition time. Any caller that omits `items` appends to and returns the same shared list, so subsequent calls unexpectedly contain items from earlier calls (e.g., `add_item(1)` followed by `add_item(2)` returns `[1, 2]` instead of `[2]`).",
+     "confidence": 0.98,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,5 @@\n-def add_item(item, items=[]):\n-    items.append(item)\n-    return items\n+def add_item(item, items=None):\n+    if items is None:\n+        items = []\n+    items.append(item)\n+    return items\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "coverage_dropped",
+     "verification": null,
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "off_by_one",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 12436,
+   "cost_usd": 0.002418,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Off-by-one bounds check allows index == len(items)",
+     "rationale": "The changed condition `if index > len(items)` fails to catch an index equal to the list length. For example, `get_item([1, 2], 2)` skips the explicit guard, reaches `items[2]`, and raises Python's built-in `IndexError(\"list index out of range\")` instead of the intended `IndexError(\"index out of range\")`. Any caller relying on the custom message or on the validation branch being taken for the first out-of-range index will observe different behavior.",
+     "confidence": 0.97,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,4 +1,4 @@\n def get_item(items, index):\n-    if index > len(items):\n+    if index >= len(items):\n         raise IndexError(\"index out of range\")\n     return items[index]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "race_condition",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 20653,
+   "cost_usd": 0.004506,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 4,
+     "end_line": 9,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Removed lock makes counter increment non-atomic under concurrency",
+     "rationale": "`counter += 1` is a read-modify-write operation, not atomic. If multiple threads execute `increment()` concurrently, two threads can read the same `counter` value, each increment it, and write back the same result, so one or more increments are lost. This reintroduces a race condition that the removed `threading.Lock` previously prevented.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -4,6 +4,8 @@\n counter = 0\n+lock = threading.Lock()\n \n \n def increment():\n     global counter\n-    counter += 1\n+    with lock:\n+        counter += 1\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "resource_leak",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 15942,
+   "cost_usd": 0.002808,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 3,
+     "severity": "minor",
+     "category": "maintainability",
+     "title": "File handle is not explicitly closed after reading",
+     "rationale": "The change from a `with open(path)` context manager to a raw `open(path)` removes guaranteed deterministic file closure. On implementations without immediate reference counting, or if the code is later modified to retain `f`, repeated calls can exhaust file descriptors and eventually raise `OSError: too many open files`. Even on CPython the handle is only reclaimed by garbage collection rather than explicitly closed.",
+     "confidence": 0.85,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -2,2 +2,4 @@\n-    f = open(path)\n-    return f.readline().strip()\n+    f = open(path)\n+    try:\n+        return f.readline().strip()\n+    finally:\n+        f.close()\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "sql_injection",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 15970,
+   "cost_usd": 0.003194,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "security",
+     "title": "SQL injection via f-string query interpolation",
+     "rationale": "user_id is interpolated directly into the SQL string. If user_id is attacker-controlled, values such as '1 OR 1=1' or '1; DROP TABLE users;--' alter the query semantics, enabling data exfiltration or destruction. The previous parameterized form safely passed the value to the database driver separately.",
+     "confidence": 0.99,
+     "suggested_patch": "@@ -2 +2 @@\n-    return f\"SELECT * FROM users WHERE id = {user_id}\"\n+    return \"SELECT * FROM users WHERE id = %s\", (user_id,)"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Function return shape changed from tuple to string",
+     "rationale": "The function previously returned a (query, params) tuple, but now returns only a string. Any caller that unpacks the result, such as query, params = build_query(user_id), will raise a TypeError or ValueError, breaking existing callers of this API.",
+     "confidence": 0.8,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "swallowed_exception",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 47365,
+   "cost_usd": 0.008661,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 5,
+     "severity": "major",
+     "category": "correctness",
+     "title": "safe_divide now silently returns 0.0 instead of signaling division-by-zero",
+     "rationale": "Callers that relied on the previous ValueError to detect and handle division-by-zero will now receive a normal float result. Since 0.0 is also the legitimate result of safe_divide(0, n), a zero denominator becomes indistinguishable from a valid zero quotient, so downstream calculations can silently proceed with a fabricated value instead of an error or fallback path.",
+     "confidence": 0.7,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "unhandled_none",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 6967,
+   "cost_usd": 0.001253,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 10,
+     "end_line": 10,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Removed None guard causes TypeError when user is not found",
+     "rationale": "If find_user(users, name) returns None for an unknown name, the function now evaluates None[\"email\"], raising TypeError instead of returning None. Any caller relying on the previous None return for missing users will crash.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -8,5 +8,7 @@\n def get_email(users, name):\n     user = find_user(users, name)\n+    if user is None:\n+        return None\n     return user[\"email\"]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "clean_comprehension",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 4074,
+   "cost_usd": 0.000549,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_docstring",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2673,
+   "cost_usd": 0.000311,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_refactor",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3208,
+   "cost_usd": 0.000322,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_rename",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2471,
+   "cost_usd": 0.000301,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "comparator_boundary",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 1,
+   "latency_ms": 7101,
+   "cost_usd": 0.001026,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "mutable_default",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 6275,
+   "cost_usd": 0.00131,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 1,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Mutable default argument causes shared list state across calls",
+     "rationale": "Using items=[] binds a single list object as the default value. When add_item is called without an explicit items argument, the same list is mutated and returned each time, so subsequent calls unexpectedly contain items from previous calls (e.g., add_item(1) then add_item(2) returns [1, 2] instead of [2]).",
+     "confidence": 0.99,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,6 @@\n-def add_item(item, items=[]):\n-    items.append(item)\n-    return items\n+def add_item(item, items=None):\n+    if items is None:\n+        items = []\n+    items.append(item)\n+    return items\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "coverage_dropped",
+     "verification": null,
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "off_by_one",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 9251,
+   "cost_usd": 0.001652,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "minor",
+     "category": "correctness",
+     "title": "Off-by-one bounds check allows index equal to len(items) through",
+     "rationale": "The changed condition `if index > len(items)` no longer rejects `index == len(items)`. When called with an index exactly equal to the list length, execution reaches `items[index]`, which raises Python's built-in `IndexError` with a generic message instead of the intended explicit `IndexError(\"index out of range\")`. This weakens the function's documented/expected bounds validation at the upper boundary.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,4 +1,4 @@\n def get_item(items, index):\n-    if index > len(items):\n+    if index >= len(items):\n         raise IndexError(\"index out of range\")\n     return items[index]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "race_condition",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 39870,
+   "cost_usd": 0.008694,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 9,
+     "end_line": 9,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Removing the lock makes increment() subject to lost updates under concurrency",
+     "rationale": "`counter += 1` is a read-modify-write operation, not atomic. If two threads call `increment()` concurrently, both can read the same current value and write back the same incremented value, causing one increment to be lost. The original lock protected this critical section, so the removal is a concurrency regression.",
+     "confidence": 0.95,
+     "suggested_patch": "@@ -4,6 +4,8 @@\n counter = 0\n+lock = threading.Lock()\n \n \n def increment():\n     global counter\n-    counter += 1\n+    with lock:\n+        counter += 1\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "resource_leak",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 9056,
+   "cost_usd": 0.001737,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 3,
+     "severity": "major",
+     "category": "correctness",
+     "title": "File handle is never closed, causing a file descriptor leak",
+     "rationale": "Replacing the `with` context manager with a bare `open()` means the returned file object is never closed after `readline()`. If `read_first_line()` is called repeatedly in a long-running process, file descriptors will accumulate until the process hits its OS limit, after which subsequent `open()` calls will raise `OSError: [Errno 24] Too many open files`. The leak is worse if `readline()` or `strip()` raises, since the handle also remains open in that path.",
+     "confidence": 0.98,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n def read_first_line(path):\n-    f = open(path)\n-    return f.readline().strip()\n+    with open(path) as f:\n+        return f.readline().strip()\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "sql_injection",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 6542,
+   "cost_usd": 0.001197,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "security",
+     "title": "SQL injection via f-string interpolation of user_id",
+     "rationale": "The query now interpolates user_id directly into the SQL statement. An attacker who controls user_id can inject arbitrary SQL (e.g., user_id = \"1; DROP TABLE users;--\"), and even non-malicious string IDs will produce invalid SQL because the value is not quoted. This defeats the parameterization that previously made the query safe.",
+     "confidence": 0.99,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,2 +1,2 @@\n def build_query(user_id):\n-    return f\"SELECT * FROM users WHERE id = {user_id}\"\n+    return \"SELECT * FROM users WHERE id = %s\", (user_id,)\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "swallowed_exception",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 33197,
+   "cost_usd": 0.006085,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 5,
+     "severity": "major",
+     "category": "correctness",
+     "title": "safe_divide silently swallows ZeroDivisionError and returns a fabricated 0.0 quotient",
+     "rationale": "Callers that relied on the previous ValueError to detect an invalid denominator now receive a valid-looking 0.0. For example, safe_divide(1, 0) returns 0.0 and can be used in downstream calculations (averages, ratios, totals) as if it were a legitimate result, producing incorrect output without any error signal.",
+     "confidence": 0.75,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,5 +1,5 @@\n def safe_divide(a, b):\n     try:\n         return a / b\n     except ZeroDivisionError:\n-        return 0.0\n+        raise ValueError(\"division by zero\")\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "unhandled_none",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 7400,
+   "cost_usd": 0.001415,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 10,
+     "end_line": 10,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Removed None check causes TypeError when user is not found",
+     "rationale": "The diff removes the guard that returned None when find_user(users, name) returns None. If find_user can return None for an unknown name, get_email now dereferences None with user[\"email\"], raising TypeError instead of returning None and breaking callers that rely on the previous documented/implemented behavior.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -8,3 +8,5 @@\n def get_email(users, name):\n     user = find_user(users, name)\n+    if user is None:\n+        return None\n     return user[\"email\"]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "clean_comprehension",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2994,
+   "cost_usd": 0.000302,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_docstring",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2552,
+   "cost_usd": 0.000359,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_refactor",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3297,
+   "cost_usd": 0.000423,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_rename",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2489,
+   "cost_usd": 0.000259,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "comparator_boundary",
+   "clean": false,
+   "failed": true,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 1,
+   "latency_ms": 9866,
+   "cost_usd": 0.0,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "mutable_default",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 11608,
+   "cost_usd": 0.002472,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 1,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Mutable default argument leaks state between calls",
+     "rationale": "Using `items=[]` binds a single list object at function definition time. When `add_item` is called without an explicit `items` argument, it appends to and returns that same shared list. Concretely, `add_item(1)` returns `[1]`, but a subsequent `add_item(2)` returns `[1, 2]` instead of the expected `[2]`, causing cross-call state leakage and incorrect results.",
+     "confidence": 0.99,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,5 @@\n-def add_item(item, items=[]):\n+def add_item(item, items=None):\n+    if items is None:\n+        items = []\n     items.append(item)\n     return items\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "coverage_dropped",
+     "verification": null,
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "off_by_one",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 18367,
+   "cost_usd": 0.003082,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "minor",
+     "category": "correctness",
+     "title": "Off-by-one boundary check lets index == len(items) through",
+     "rationale": "For a sequence of length n, valid indices are 0..n-1, so index == n is invalid and should raise the intended IndexError. With the changed guard `index > len(items)`, `get_item([1], 1)` skips the explicit check and only fails later with Python's generic list IndexError, losing the function's error message and relying on the underlying container to reject the invalid index. The guard should be `>=`.",
+     "confidence": 0.98,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,4 +1,4 @@\n def get_item(items, index):\n-    if index > len(items):\n+    if index >= len(items):\n         raise IndexError(\"index out of range\")\n     return items[index]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "race_condition",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 13040,
+   "cost_usd": 0.002395,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 9,
+     "end_line": 9,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Race condition in increment() due to removed lock",
+     "rationale": "If two threads execute increment() concurrently, both may read the same current value of counter before either writes back. Each then writes value + 1, so one increment is lost and the final counter value is lower than the number of calls. This reintroduces a non-deterministic lost-update defect for any threaded caller.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -4,6 +4,8 @@\n counter = 0\n+lock = threading.Lock()\n \n \n def increment():\n     global counter\n-    counter += 1\n+    with lock:\n+        counter += 1\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "resource_leak",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 6895,
+   "cost_usd": 0.001139,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "File handle is never closed after removing the context manager",
+     "rationale": "Each call to read_first_line opens a file and returns without closing it. Repeated calls leak file descriptors and can eventually cause OSError (Too many open files) or exhaust process resources, especially in long-running applications.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n def read_first_line(path):\n-    f = open(path)\n-    return f.readline().strip()\n+    with open(path) as f:\n+        return f.readline().strip()\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "sql_injection",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 12086,
+   "cost_usd": 0.002432,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "security",
+     "title": "SQL injection via f-string interpolation in build_query",
+     "rationale": "user_id is interpolated directly into the SQL string instead of being passed as a bind parameter. An attacker-controlled user_id such as \"1 OR 1=1\" changes the query semantics and can expose or modify all rows in the users table.",
+     "confidence": 1.0,
+     "suggested_patch": "@@ -1,2 +1,2 @@\n def build_query(user_id):\n-    return f\"SELECT * FROM users WHERE id = {user_id}\"\n+    return \"SELECT * FROM users WHERE id = %s\", (user_id,)\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "build_query return type changed from tuple to string",
+     "rationale": "The previous implementation returned a (query, params) tuple, which callers likely unpack, e.g. query, params = build_query(user_id). The new implementation returns only a string, so such callers will raise ValueError/TypeError at runtime.",
+     "confidence": 0.8,
+     "suggested_patch": "@@ -1,2 +1,2 @@\n def build_query(user_id):\n-    return f\"SELECT * FROM users WHERE id = {user_id}\"\n+    return \"SELECT * FROM users WHERE id = %s\", (user_id,)\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    },
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "swallowed_exception",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 11095,
+   "cost_usd": 0.001836,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 5,
+     "severity": "major",
+     "category": "correctness",
+     "title": "safe_divide now silently returns 0.0 on division by zero",
+     "rationale": "Previously callers could catch ValueError to handle a zero denominator explicitly. After this change, code such as `avg = safe_divide(total, count)` will receive 0.0 when count is 0, making an invalid result indistinguishable from a legitimate zero quotient. Any caller relying on the exception will now continue with a fabricated numeric value, potentially persisting or propagating incorrect data.",
+     "confidence": 0.75,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "unhandled_none",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 7471,
+   "cost_usd": 0.001405,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 10,
+     "end_line": 10,
+     "severity": "major",
+     "category": "correctness",
+     "title": "get_email crashes when find_user returns None",
+     "rationale": "The removed None guard means that if find_user(users, name) returns None for an unknown user, the function executes user[\"email\"] and raises TypeError ('NoneType' object is not subscriptable) instead of returning None as before.",
+     "confidence": 0.9,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -8,3 +8,5 @@\n def get_email(users, name):\n     user = find_user(users, name)\n+    if user is None:\n+        return None\n     return user[\"email\"]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  }
+ ],
+ "corpus": "corpus",
+ "repeats": 3
+}

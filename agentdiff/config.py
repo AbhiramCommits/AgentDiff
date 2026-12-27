@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     )
 
     anthropic_api_key: str | None = None
+    # Set for another provider with an Anthropic-format API, such as DeepSeek.
+    anthropic_base_url: str | None = None
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/agentdiff"
     model_id: str = "claude-opus-5"
     effort: str = "high"

@@ -13,13 +13,17 @@ from utils import (
     FakeMessages,
     build_fixture_repo,
     build_slow_fixture_repo,
+    make_bench_finding,
     make_settings,
+    run_cmd,
 )
 
 from agentdiff.gate import (
     Gate,
     GeneratedTest,
     PytestOutcome,
+    complete_patch,
+    to_finding,
 )
 from agentdiff.models import Category, Decision, Finding, GateReason, Severity
 from agentdiff.reviewer import Reviewer
@@ -251,3 +255,28 @@ async def test_gate_all_fires_every_reason(head_sha, repo) -> None:
         GateReason.NO_PATCH,
     }
     assert_no_worktrees(repo)
+
+
+def test_complete_patch_adds_missing_header_and_newline() -> None:
+    hunk = "@@ -1 +1 @@\n-a\n+b"
+    assert complete_patch(hunk, "src/x.py") == f"--- a/src/x.py\n+++ b/src/x.py\n{hunk}\n"
+    full = "--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n"
+    assert complete_patch(full, "x.py") == full
+
+
+async def test_patch_that_repairs_a_failing_suite_is_verified(tmp_path: Path) -> None:
+    build_fixture_repo(tmp_path)
+    core = tmp_path / "mathlib" / "core.py"
+    core.write_text(core.read_text().replace("return a / b", "return b / a"))
+    run_cmd("git", "commit", "-qam", "break it", cwd=tmp_path)
+    messages = FakeMessages()
+    settings = make_settings(workspace_dir=tmp_path, coverage_package="mathlib")
+    finding = make_bench_finding(
+        file_path="mathlib/core.py",
+        suggested_patch="@@ -3,2 +3,2 @@\n         return 0.0\n-    return b / a\n+    return a / b",
+    )
+    gate = Gate(settings, Reviewer(settings, client=FakeAnthropic(messages)))
+    [(_, decision)] = await gate.gate_all([to_finding(finding)], "HEAD")
+    assert decision.decision is Decision.ACCEPTED
+    assert decision.verification == "verified"
+    assert messages.calls == []

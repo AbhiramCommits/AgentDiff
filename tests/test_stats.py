@@ -20,7 +20,7 @@ from agentdiff.models import (
 )
 from agentdiff.stats import percentile
 
-NOW = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
+NOW = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
 
 
 def test_percentile() -> None:
