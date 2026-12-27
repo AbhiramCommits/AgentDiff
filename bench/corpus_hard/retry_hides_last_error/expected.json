@@ -1,0 +1,14 @@
+{
+  "defects": [
+    {
+      "id": "retry-hides-last-error",
+      "file": "app.py",
+      "line_range": [
+        10,
+        11
+      ],
+      "category": "correctness",
+      "severity": "major"
+    }
+  ]
+}

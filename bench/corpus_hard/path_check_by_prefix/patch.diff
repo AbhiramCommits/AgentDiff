@@ -1,0 +1,16 @@
+--- a/app.py
++++ b/app.py
+@@ -1,9 +1,9 @@
+-from pathlib import Path
++import os
+ 
+ 
+ def resolve_upload(root, name):
+-    base = Path(root).resolve()
+-    target = (base / name).resolve()
+-    if not target.is_relative_to(base):
++    base = os.path.realpath(root)
++    target = os.path.realpath(os.path.join(base, name))
++    if not target.startswith(base):
+         raise ValueError("path is outside the upload directory")
+     return target

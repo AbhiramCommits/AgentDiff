@@ -1,0 +1,17 @@
+--- a/app.py
++++ b/app.py
+@@ -1,8 +1,9 @@
+-_cache = {}
++_REPORTS = {}
+ 
+ 
+ def load_report(fetch, user_id, month):
+-    key = (user_id, month)
+-    if key not in _cache:
+-        _cache[key] = fetch(user_id, month)
+-    return _cache[key]
++    """Return a user's monthly report, fetching it once."""
++    key = f"report:{month}"
++    if key not in _REPORTS:
++        _REPORTS[key] = fetch(user_id, month)
++    return _REPORTS[key]

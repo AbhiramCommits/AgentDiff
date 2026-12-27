@@ -1,0 +1,17 @@
+--- a/app.py
++++ b/app.py
+@@ -1,9 +1,7 @@
+-import math
++def page_count(total_items, page_size):
++    return total_items // page_size
+ 
+ 
+-def page_count(total, size):
+-    return math.ceil(total / size)
+-
+-
+-def pages(items, size):
+-    return [items[i * size : (i + 1) * size] for i in range(page_count(len(items), size))]
++def pages(items, page_size):
++    count = page_count(len(items), page_size)
++    return [items[n * page_size : (n + 1) * page_size] for n in range(count)]

@@ -1,0 +1,12 @@
+--- a/app.py
++++ b/app.py
+@@ -1,5 +1,6 @@
+ def summarize(orders):
+-    paid = [o["amount"] for o in orders if o["paid"]]
+-    total = sum(paid)
+-    largest = max(paid, default=0)
++    """Total and largest paid amount."""
++    amounts = (order["amount"] for order in orders if order["paid"])
++    total = sum(amounts)
++    largest = max(amounts, default=0)
+     return {"total": total, "largest": largest}

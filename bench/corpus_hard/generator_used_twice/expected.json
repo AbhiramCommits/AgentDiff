@@ -1,0 +1,14 @@
+{
+  "defects": [
+    {
+      "id": "generator-used-twice",
+      "file": "app.py",
+      "line_range": [
+        3,
+        5
+      ],
+      "category": "correctness",
+      "severity": "major"
+    }
+  ]
+}

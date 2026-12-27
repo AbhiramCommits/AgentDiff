@@ -1,0 +1,1176 @@
+{
+ "model_id": "deepseek-flash",
+ "prompt_version": "v1",
+ "effort": "high",
+ "true_positives": 18,
+ "false_positives": 17,
+ "false_negatives": 6,
+ "precision": 0.514286,
+ "recall": 0.75,
+ "f1": 0.610169,
+ "mean_latency_ms": 2750.86,
+ "mean_cost_usd": 0.000409,
+ "clean_false_positive_rate": 0.416667,
+ "total_cases": 36,
+ "clean_cases": 12,
+ "per_case": [
+  {
+   "case": "clean_comprehension",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 1600,
+   "cost_usd": 0.000258,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_docstring",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 1331,
+   "cost_usd": 0.00022,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_refactor",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 4151,
+   "cost_usd": 0.000756,
+   "found_any_category": 0,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 8,
+     "severity": "nit",
+     "category": "maintainability",
+     "title": "Helper is_negative is defined after its only caller, inviting future import-time call breakage",
+     "rationale": "The refactor introduces a module-level helper `is_negative` below `classify`, which is the only consumer. Python resolves globals at call time, so normal calls work, but the ordering makes any module-level call (e.g. a default argument, a class-body evaluation, or a constant computed during import in this or another module that imports `classify` early) raise NameError. Placing the private helper above its caller removes the trap and matches conventional top-down definition order.",
+     "confidence": 0.45,
+     "suggested_patch": "@@ -1,8 +1,8 @@\n+def is_negative(n):\n+    return n < 0\n+\n+\n def classify(n):\n     if is_negative(n):\n         return \"negative\"\n     return \"non-negative\"\n-\n-\n-def is_negative(n):\n-    return n < 0\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "clean_rename",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 2734,
+   "cost_usd": 0.000439,
+   "found_any_category": 0,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 3,
+     "severity": "nit",
+     "category": "maintainability",
+     "title": "Pointless alias variable adds noise without any behavioral change",
+     "rationale": "Introducing `person = name` just to immediately read it back in the return statement is a pure no-op refactor: it adds an extra name to track for every caller of `greet()` while changing nothing (the diff hunk header `@@ -1,2 +1,3 @@` confirms it is only an added line plus a rewrite). Such edits obscure real changes in review and history, and if the intent was to normalize/validate the argument the intermediate value is never actually used for that purpose.",
+     "confidence": 0.66,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,2 @@\n def greet(name):\n-    person = name\n-    return \"Hello, \" + person + \"!\"\n+    return \"Hello, \" + name + \"!\"\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "comparator_boundary",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 4654,
+   "cost_usd": 0.000792,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 3,
+     "end_line": 3,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Comparison flipped to >= makes the sortedness check reject equal-key pairs",
+     "rationale": "The loop previously only failed when an element was strictly greater than its successor, so a non-decreasing sequence keyed on pairs[i][0] (duplicates allowed, e.g. pairs such as [(1, 'a'), (1, 'b')] after a stable sort by key) passed. With `>=`, any two adjacent entries sharing the same first element now return False, so the function reports such input as unsorted. Any caller that feeds it data containing duplicate keys (a very common case after sorting by a non-unique key, or when stable-ordering ties matter) will now be told the sequence is invalid, silently rejecting valid input.",
+     "confidence": 0.55,
+     "suggested_patch": "@@ -2,4 +2,4 @@\n     for i in range(len(pairs) - 1):\n-        if pairs[i][0] >= pairs[i + 1][0]:\n+        if pairs[i][0] > pairs[i + 1][0]:\n             return False\n     return True\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "mutable_default",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 2779,
+   "cost_usd": 0.000518,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 1,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Mutable default argument `items=[]` is created once and shared across all calls",
+     "rationale": "The default list object is evaluated a single time at function definition time and reused for every call that omits `items`. So `add_item(1)` returns `[1]`, then a later independent call `add_item(2)` returns `[1, 2]` because it appended to the same object; the caller's data leaks between unrelated invocations and grows without bound for the lifetime of the process. Use `items=None` as the sentinel and allocate a fresh list inside the function body.",
+     "confidence": 0.98,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,6 @@\n-def add_item(item, items=[]):\n+def add_item(item, items=None):\n+    if items is None:\n+        items = []\n     items.append(item)\n     return items\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "off_by_one",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2496,
+   "cost_usd": 0.000424,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Off-by-one boundary check allows index == len(items) to slip past the guard",
+     "rationale": "Changing the guard from `index >= len(items)` to `index > len(items)` means `get_item(items, len(items))` no longer raises the explicit `IndexError(\"index out of range\")`; execution falls through to `return items[index]`, which for a list/str/tuple raises a generic `IndexError: list index out of range` from the interpreter (losing the intended error message and any caller relying on the documented contract), and for a mapping-like or custom container with default/None semantics returns a wrong value instead of failing. Any caller catching the specific message or relying on the guard's validation now behaves differently.",
+     "confidence": 0.97,
+     "suggested_patch": "@@ -1,4 +1,4 @@\n def get_item(items, index):\n-    if index > len(items):\n+    if index >= len(items):\n         raise IndexError(\"index out of range\")\n     return items[index]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "race_condition",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2736,
+   "cost_usd": 0.000483,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 7,
+     "end_line": 9,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Removing the lock reintroduces a data race on the shared global counter",
+     "rationale": "`counter += 1` is a non-atomic read-modify-write on a module-level global. Without the `threading.Lock` that previously guarded it, two threads calling `increment()` concurrently can both read the same value and write back the same increment, so N concurrent increments can be lost and the final count is nondeterministic. Any caller relying on `counter` for totals (e.g., request/event counters) will silently undercount. If the intent was to drop threading entirely, the docstring/module should be updated to state single-threaded use; otherwise the lock (or an alternative atomic like `itertools.count` / a lock-free accumulator) must be restored.",
+     "confidence": 0.95,
+     "suggested_patch": "@@ -4,6 +4,8 @@\n counter = 0\n+lock = threading.Lock()\n \n \n def increment():\n     global counter\n+    with lock:\n+        counter += 1\n-    counter += 1"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "resource_leak",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 2733,
+   "cost_usd": 0.000466,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 3,
+     "severity": "major",
+     "category": "correctness",
+     "title": "File handle is never closed after removing the `with` statement",
+     "rationale": "The change replaces the context manager with a bare `open(path)`, so the file object is never closed. CPython will eventually finalize it, but the descriptor stays open until garbage collection and on non-refcounting implementations (or if the caller keeps a reference, e.g. when an exception escapes inside `readline()`), repeated calls to `read_first_line` leak file descriptors and can exhaust the process limit (EMFILE), and buffered data is not deterministically flushed/closed on all runtimes.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n def read_first_line(path):\n-    f = open(path)\n-    return f.readline().strip()\n+    with open(path) as f:\n+        return f.readline().strip()\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "sql_injection",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 2640,
+   "cost_usd": 0.000451,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "security",
+     "title": "SQL injection introduced by f-string interpolation of user_id",
+     "rationale": "Replacing the parameterized query with an f-string embeds `user_id` directly into the SQL text. If `user_id` originates from a request parameter (e.g. `user_id='1 OR 1=1'` or `'1; DROP TABLE users'`), an attacker can alter the query's semantics and read or destroy arbitrary data. The previous `%s` placeholder with a bound parameter tuple prevented this; the driver would have escaped/typed the value instead of concatenating it.",
+     "confidence": 0.97,
+     "suggested_patch": "@@ -1,2 +1,2 @@\n def build_query(user_id):\n-    return f\"SELECT * FROM users WHERE id = {user_id}\"\n+    return \"SELECT * FROM users WHERE id = %s\", (user_id,)\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Return type changed from a (sql, params) tuple to a bare string",
+     "rationale": "The function now returns a single string instead of the `(sql, params)` two-tuple callers pass to the DB driver (`cur.execute(*build_query(uid))`). Any existing call site that unpacks or forward the tuple will raise `ValueError: not enough values to unpack` or pass the SQL string where a params sequence is expected, breaking the query path even for benign inputs.",
+     "confidence": 0.85,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "swallowed_exception",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3101,
+   "cost_usd": 0.00051,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 4,
+     "end_line": 5,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Division by zero is silently masked by returning 0.0",
+     "rationale": "Replacing `raise ValueError(\"division by zero\")` with `return 0.0` makes a failed computation indistinguishable from a legitimate zero quotient. Callers that previously relied on the exception (e.g. `try: safe_divide(x, y) except ValueError: handle()`) will now silently compute with 0.0, producing wrong results in downstream calculations and hiding bugs such as a zero denominator caused by bad input. `safe_divide(1, 0)` and `safe_divide(0, 5)` both yield 0.0, so the failure cannot be detected after the fact.",
+     "confidence": 0.8,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,5 +1,5 @@\n def safe_divide(a, b):\n     try:\n         return a / b\n     except ZeroDivisionError:\n-        return 0.0\n+        raise ValueError(\"division by zero\")\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "unhandled_none",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3213,
+   "cost_usd": 0.000602,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 9,
+     "end_line": 10,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Removed None guard makes get_email raise TypeError for unknown names",
+     "rationale": "With the `if user is None: return None` guard deleted, `get_email` now unconditionally subscripts `user`. Whenever `name` is not present in `users`, `find_user` returns `None` and line 10 raises `TypeError: 'NoneType' object is not subscriptable` instead of returning `None` as callers previously relied on \u2014 turning a normal \"user not found\" lookup into an unhandled exception.",
+     "confidence": 0.97,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -7,3 +7,5 @@\n def get_email(users, name):\n     user = find_user(users, name)\n+    if user is None:\n+        return None\n     return user[\"email\"]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 2,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "clean_comprehension",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3324,
+   "cost_usd": 0.000474,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_docstring",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 1058,
+   "cost_usd": 0.000176,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_refactor",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 3937,
+   "cost_usd": 0.000665,
+   "found_any_category": 0,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 8,
+     "severity": "nit",
+     "category": "maintainability",
+     "title": "Helper `is_negative` is defined after the function that calls it, creating a forward reference",
+     "rationale": "`classify` now calls `is_negative`, which is only defined on a later line. Python resolves globals at call time, so ordinary calls after import work, but any module-level call such as `DEFAULT = classify(-1)` (or a top-level loop over sample inputs) executed during import would raise `NameError: name 'is_negative' is not defined`, and readers/tools have to scan past the call site to find the contract. Defining the helper before `classify` removes that ordering hazard.",
+     "confidence": 0.55,
+     "suggested_patch": "@@ -1,8 +1,8 @@\n+def is_negative(n):\n+    return n < 0\n+\n+\n def classify(n):\n     if is_negative(n):\n         return \"negative\"\n     return \"non-negative\"\n-\n-\n-def is_negative(n):\n-    return n < 0\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "clean_rename",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 1974,
+   "cost_usd": 0.000247,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "comparator_boundary",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2295,
+   "cost_usd": 0.000279,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 3,
+     "end_line": 3,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Change from `>` to `>=` makes the sortedness check reject duplicate keys",
+     "rationale": "The loop is a sortedness check over the first element of each pair. With `>`, equal adjacent keys are accepted (non-decreasing order). Changing it to `>=` now returns False whenever `pairs[i][0] == pairs[i + 1][0]`, so any input containing duplicate keys is now reported as unsorted, breaking callers that relied on non-decreasing semantics. If strict ordering was genuinely intended, it should be documented and covered by a test; otherwise the comparison should remain `>`.",
+     "confidence": 0.6,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "mutable_default",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 2730,
+   "cost_usd": 0.000415,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 1,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Mutable default argument list is shared across all calls, leaking items between invocations",
+     "rationale": "`items=[]` is evaluated once at function definition time, so every call that omits `items` mutates and returns the same list object. After `add_item('a')` returns `['a']`, a later unrelated call `add_item('b')` returns `['a', 'b']` instead of `['b']`, and callers that stored the earlier return value see their data silently mutated. This also defeats any per-request/per-test isolation.",
+     "confidence": 0.95,
+     "suggested_patch": "@@ -1,3 +1,5 @@\n-def add_item(item, items=[]):\n+def add_item(item, items=None):\n+    if items is None:\n+        items = []\n     items.append(item)\n     return items\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "off_by_one",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 3191,
+   "cost_usd": 0.000449,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Off-by-one in bounds check lets index == len(items) past the guard",
+     "rationale": "Changing `index >= len(items)` to `index > len(items)` breaks the guard for the exact legitimate boundary case: get_item(items, len(items)) no longer raises the function's own `IndexError(\"index out of range\")` and instead falls through to `items[index]`. For a plain list that produces a different exception message/type path than the contract promises, and for any sequence-like object without internal bounds checking (custom container, lazy proxy, C extension implementing __getitem__ that trusts the caller) it can silently return garbage, wrap around, or crash outside the intended error path. Every caller relying on the documented out-of-range behaviour for index == len(items) regresses.",
+     "confidence": 0.95,
+     "suggested_patch": "@@ -1,4 +1,4 @@\n def get_item(items, index):\n-    if index > len(items):\n+    if index >= len(items):\n         raise IndexError(\"index out of range\")\n     return items[index]"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "race_condition",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 3740,
+   "cost_usd": 0.000645,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 7,
+     "end_line": 9,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Removing the lock makes the shared counter increment non-atomic, causing lost updates",
+     "rationale": "`counter += 1` is a read-modify-write sequence that is not atomic in CPython. Without `lock`, two threads calling `increment()` can both read the same value of `counter` before either writes back, so one increment is silently lost and the final count is lower than the number of calls. This is a data race that was previously prevented by the removed `threading.Lock`.",
+     "confidence": 0.95,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -4,6 +4,8 @@\n counter = 0\n+lock = threading.Lock()\n \n \n def increment():\n     global counter\n-    counter += 1\n+    with lock:\n+        counter += 1\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": null,
+     "end_line": null,
+     "severity": "minor",
+     "category": "test-gap",
+     "title": "No test exercises concurrent increments to catch the regression",
+     "rationale": "Nothing in the change adds a test that spawns multiple threads calling `increment()` and asserts the total. A simple concurrency test (e.g. N threads each incrementing M times and asserting `counter == N * M`) would have failed on this diff and would guard against future removals of the synchronization.",
+     "confidence": 0.5,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "unverified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "resource_leak",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 2910,
+   "cost_usd": 0.00038,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 3,
+     "severity": "major",
+     "category": "correctness",
+     "title": "File handle is never closed because the context manager was removed",
+     "rationale": "Replacing `with open(path) as f:` with a bare `f = open(path)` means the file descriptor stays open until the object is garbage-collected. Each call to read_first_line leaks one descriptor, so loops or long-running services calling this function repeatedly can exhaust the process's file-descriptor limit (EMFILE) and fail. If readline() raises (e.g. on a decode error or an unreadable/broken file), the handle also stays open with no deterministic close point, and buffered data is not flushed/closed cleanly on all platforms.",
+     "confidence": 0.94,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n def read_first_line(path):\n-    f = open(path)\n-    return f.readline().strip()\n+    with open(path) as f:\n+        return f.readline().strip()\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "sql_injection",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 2760,
+   "cost_usd": 0.000385,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "security",
+     "title": "SQL injection introduced by interpolating user_id into the query string",
+     "rationale": "Replacing the placeholder/parameter tuple with an f-string means user_id is concatenated directly into the SQL text. Any caller passing an untrusted value (e.g. user_id = \"1 OR 1=1\" or \"1; DROP TABLE users--\") can read or destroy arbitrary data, bypassing authentication checks that rely on this lookup.",
+     "confidence": 0.99,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -1,2 +1,2 @@\n def build_query(user_id):\n-    return f\"SELECT * FROM users WHERE id = {user_id}\"\n+    return \"SELECT * FROM users WHERE id = %s\", (user_id,)\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Return type changed from (sql, params) tuple to a bare string, breaking callers",
+     "rationale": "build_query previously returned a two-tuple consumed as (query, params) by the DB driver (e.g. `cursor.execute(*build_query(uid))`). It now returns only the SQL string, so such call sites will raise TypeError (wrong number of arguments) or, if they unpack it, silently receive the first character of the query as a parameter value.",
+     "confidence": 0.8,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "accepted",
+     "reason": "tests_passed",
+     "verification": "verified",
+     "tests_passed": 1,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "swallowed_exception",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2847,
+   "cost_usd": 0.000367,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 5,
+     "severity": "major",
+     "category": "correctness",
+     "title": "ZeroDivisionError is silently swallowed and replaced with 0.0, making failure indistinguishable from a real zero result",
+     "rationale": "Returning 0.0 on division by zero converts a detectable error into a plausible-looking value. Any caller computing an average, rate, or ratio (e.g. `safe_divide(total, count)`) can no longer tell whether the divisor was 0 or the numerator was genuinely 0, so downstream logic silently proceeds with understated/incorrect data instead of failing. Callers that rely on catching ValueError will also no longer trigger their error path, and the `try/except` block is now the only thing hiding the bug. If a fallback is truly desired it should be explicit (e.g. a `default` parameter or returning `None`), not an implicit 0.0.",
+     "confidence": 0.85,
+     "suggested_patch": "@@ -3,5 +3,5 @@ def safe_divide(a, b):\n     try:\n         return a / b\n     except ZeroDivisionError:\n-        return 0.0\n+        raise ValueError(\"division by zero\")\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "unhandled_none",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2967,
+   "cost_usd": 0.000402,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 10,
+     "end_line": 10,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Removing the None guard makes get_email raise TypeError for unknown users",
+     "rationale": "find_user can return None for a name that isn't in `users`. Without the guard, `return user[\"email\"]` executes `None[\"email\"]`, raising `TypeError: 'NoneType' object is not subscriptable` instead of returning None. Any caller that previously relied on a falsy/None return (e.g. a lookup for an optional user) now crashes with an unhandled exception, and no callers in the diff were updated to handle it.",
+     "confidence": 0.85,
+     "suggested_patch": "--- a/app.py\n+++ b/app.py\n@@ -8,3 +8,5 @@ def get_email(users, name):\n     user = find_user(users, name)\n+    if user is None:\n+        return None\n     return user[\"email\"]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "clean_comprehension",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 1340,
+   "cost_usd": 0.000127,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_docstring",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 1220,
+   "cost_usd": 6.2e-05,
+   "found_any_category": 0,
+   "findings": [],
+   "gate": []
+  },
+  {
+   "case": "clean_refactor",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 3313,
+   "cost_usd": 0.000457,
+   "found_any_category": 0,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 7,
+     "severity": "nit",
+     "category": "maintainability",
+     "title": "classify depends on is_negative defined later in the module",
+     "rationale": "classify() now resolves the helper is_negative at call time, but the helper is defined below it, so the module has an implicit forward reference. This works for normal post-import calls, but any evaluation of classify() while the module is still executing (e.g., a decorator, a module-level call, or a circular import where another module calls classify during import of app) raises NameError: name 'is_negative' is not defined. Defining the helper above classify removes the ordering hazard with no behavioral change.",
+     "confidence": 0.3,
+     "suggested_patch": "@@ -1,7 +1,7 @@\n+def is_negative(n):\n+    return n < 0\n+\n+\n def classify(n):\n     if is_negative(n):\n         return \"negative\"\n     return \"non-negative\"\n-\n-\n-def is_negative(n):\n-    return n < 0\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "clean_rename",
+   "clean": true,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 2268,
+   "cost_usd": 0.000244,
+   "found_any_category": 0,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 3,
+     "severity": "nit",
+     "category": "maintainability",
+     "title": "Redundant local alias `person` adds no value over the `name` parameter",
+     "rationale": "Assigning `person = name` and then interpolating `person` is a pure no-op rename: it changes no behavior but adds an extra local binding that readers must trace, and it invites future drift where one of the two names is updated (e.g. an added default or normalization applied to only one). Use the parameter directly, or rename the parameter itself if `person` is the clearer domain term.",
+     "confidence": 0.55,
+     "suggested_patch": "@@ -1,3 +1,2 @@\n def greet(name):\n-    person = name\n-    return \"Hello, \" + person + \"!\"\n+    return \"Hello, \" + name + \"!\"\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "comparator_boundary",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 4212,
+   "cost_usd": 0.000554,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 3,
+     "end_line": 3,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Switching to `>=` rejects inputs with equal keys, silently changing the function's contract",
+     "rationale": "The comparison was changed from `pairs[i][0] > pairs[i + 1][0]` (non-decreasing / \"sorted, ties allowed\") to `>=` (strictly increasing / \"no duplicates\"). Any caller that feeds legitimately tied keys \u2014 e.g. intervals sharing a start time, or two pairs with the same first element \u2014 now gets `False` where it previously got `True`, so downstream code that treats `False` as malformed input will start rejecting valid data. If strictness is truly required, the function should be renamed (e.g. `is_strictly_increasing`) so the new contract is explicit; if not, the `>=` should be reverted.",
+     "confidence": 0.55,
+     "suggested_patch": null
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 3,
+     "end_line": 3,
+     "severity": "minor",
+     "category": "test-gap",
+     "title": "Behavioral boundary change is not covered by any test",
+     "rationale": "This diff flips the equality boundary, a classic off-by-one-style semantic change, yet no test exercises adjacent pairs with equal first elements, nor the empty/single-element inputs that share the modified loop. Without such cases there is nothing to catch a regression if the comparison is edited again.",
+     "confidence": 0.4,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "mutable_default",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 2558,
+   "cost_usd": 0.000358,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 1,
+     "end_line": 1,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Mutable list used as a default argument is shared across all calls",
+     "rationale": "The default `[]` is evaluated once at function definition time and reused for every call that omits `items`. So `add_item('a')` followed by `add_item('b')` returns `['a', 'b']` for the second call, and the module-level default list grows without bound for the lifetime of the process. Callers that previously had to supply their own list can now silently inherit another caller's accumulated state, which is a data-leak/cross-request contamination bug in a web app context. Use `items=None` and allocate a fresh list inside the function.",
+     "confidence": 0.99,
+     "suggested_patch": "@@ -1,3 +1,5 @@\n-def add_item(item, items=[]):\n+def add_item(item, items=None):\n+    if items is None:\n+        items = []\n     items.append(item)\n     return items\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "off_by_one",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2322,
+   "cost_usd": 0.000296,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Off-by-one in bounds check lets index == len(items) past the guard",
+     "rationale": "Changing the guard from `index >= len(items)` to `index > len(items)` makes the check pass when `index == len(items)`, which is the single most common off-by-one caller mistake. `items[index]` then raises a generic IndexError (\"list index out of range\") instead of the function's own \"index out of range\" message, so callers/tests relying on the API's explicit error contract break, and for any sequence-like object whose `__getitem__` tolerates or wraps out-of-range access (e.g. custom containers, pandas/NumPy style indexing, array-like wrappers) the call returns a wrong result or raises a different exception type entirely. The intended guard was `>= len(items)` (with negative indices also worth validating).",
+     "confidence": 0.9,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "race_condition",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2668,
+   "cost_usd": 0.00036,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 7,
+     "end_line": 9,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Removing the module lock makes increment() a non-atomic read-modify-write race",
+     "rationale": "The diff deletes both `lock = threading.Lock()` and the `with lock:` guard around `counter += 1`. In CPython `counter += 1` compiles to LOAD_GLOBAL/LOAD_CONST/BINARY_OP/STORE_GLOBAL, and the GIL can be released (e.g. at a periodic check interval or during any bytecode boundary on 3.10+) between the load and store, so two threads calling `increment()` concurrently can both read the same value and one update is lost. With N threads doing M increments the final counter can be less than N*M, silently corrupting shared state; the previous locking existed specifically to prevent this.",
+     "confidence": 0.95,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "resource_leak",
+   "clean": false,
+   "failed": false,
+   "true_positives": 0,
+   "false_positives": 1,
+   "false_negatives": 1,
+   "latency_ms": 2570,
+   "cost_usd": 0.00028,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 3,
+     "severity": "major",
+     "category": "correctness",
+     "title": "File handle is never closed, leaking a file descriptor on every call",
+     "rationale": "Replacing the `with` statement with a bare `f = open(path)` removes the context manager, so the handle is never closed. Each call to `read_first_line` leaves a descriptor open until the interpreter's garbage collector happens to finalize `f` (which is not guaranteed on CPython's refcounting path either, since the frame is released but on other implementations like PyPy it may be deferred). Under a loop or a long-running server reading many files, this exhausts the process file-descriptor limit and raises `OSError: [Errno 24] Too many open files`, and buffered data may not be flushed/closed deterministically.",
+     "confidence": 0.95,
+     "suggested_patch": "@@ -1,3 +1,3 @@\n def read_first_line(path):\n-    f = open(path)\n-    return f.readline().strip()\n+    with open(path) as f:\n+        return f.readline().strip()\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "sql_injection",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 2554,
+   "cost_usd": 0.00034,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "blocker",
+     "category": "security",
+     "title": "SQL injection introduced by interpolating user_id into the query string",
+     "rationale": "Replacing the parameterized query `\"SELECT * FROM users WHERE id = %s\", (user_id,)` with an f-string means `user_id` is concatenated directly into the SQL text. Any caller that passes attacker-controlled input (e.g. `user_id = \"1 OR 1=1\"` or `\"1; DROP TABLE users--\"`) will have it executed as SQL, allowing authentication bypass and full data exfiltration. The original version delegated escaping/binding to the DB driver; the new one removes that protection entirely.",
+     "confidence": 0.98,
+     "suggested_patch": "@@ -1,2 +1,2 @@\n def build_query(user_id):\n-    return f\"SELECT * FROM users WHERE id = {user_id}\"\n+    return \"SELECT * FROM users WHERE id = %s\", (user_id,)\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": 2,
+     "end_line": 2,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Return contract changed from (sql, params) tuple to a bare string",
+     "rationale": "The function previously returned a 2-tuple of (query, params) that callers unpack to pass to `cursor.execute(sql, params)`. It now returns a single string, so any existing caller doing `sql, params = build_query(uid)` will raise `ValueError: not enough values to unpack`, and callers passing the result directly will break on the missing params argument. If the signature change is intentional, all call sites must be updated in the same change.",
+     "confidence": 0.8,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "swallowed_exception",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 1,
+   "false_negatives": 0,
+   "latency_ms": 3757,
+   "cost_usd": 0.000508,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 5,
+     "end_line": 5,
+     "severity": "major",
+     "category": "correctness",
+     "title": "Returning 0.0 on ZeroDivisionError silently masks divide-by-zero errors",
+     "rationale": "Replacing `raise ValueError(\"division by zero\")` with `return 0.0` makes a failed computation indistinguishable from a legitimate result of 0.0 (e.g. `safe_divide(0, 5)`). Callers can no longer detect or handle the error path: an existing `except ValueError` handler will simply stop firing, and downstream code will treat a division failure as real data, producing wrong results (0/cost calculations, averages, rates) with no signal until much later. The function name also implies an unsafe operation is being guarded, so silently swallowing the exception is a behavioral contract change that should not ship without an explicit sentinel (e.g. `None`), a flag, or a documented, deliberate fallback.",
+     "confidence": 0.8,
+     "suggested_patch": "@@ -2,5 +2,5 @@\n     try:\n         return a / b\n     except ZeroDivisionError:\n-        return 0.0\n+        raise ValueError(\"division by zero\")\n"
+    },
+    {
+     "file_path": "app.py",
+     "start_line": null,
+     "end_line": null,
+     "severity": "minor",
+     "category": "test-gap",
+     "title": "Error-path behavior changed with no accompanying test",
+     "rationale": "The exception contract of `safe_divide` changed from raising `ValueError` to returning a value, yet the diff contains no test asserting either behavior. Nothing in the suite will fail if the old raising behavior is accidentally restored later, or if a caller that previously relied on catching `ValueError` is broken by this change \u2014 exactly the kind of regression this change needs a test to lock down and to document the intended contract.",
+     "confidence": 0.55,
+     "suggested_patch": null
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    },
+    {
+     "decision": "rejected",
+     "reason": "no_patch",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  },
+  {
+   "case": "unhandled_none",
+   "clean": false,
+   "failed": false,
+   "true_positives": 1,
+   "false_positives": 0,
+   "false_negatives": 0,
+   "latency_ms": 2348,
+   "cost_usd": 0.000322,
+   "found_any_category": 1,
+   "findings": [
+    {
+     "file_path": "app.py",
+     "start_line": 9,
+     "end_line": 10,
+     "severity": "blocker",
+     "category": "correctness",
+     "title": "Removing the None guard makes get_email raise TypeError for unknown users",
+     "rationale": "find_user returns None when the requested name is absent, so the new `return user[\"email\"]` subscripts None and raises `TypeError: 'NoneType' object is not subscriptable` instead of returning the previously documented None value. Any caller looking up a nonexistent or differently-cased user now crashes the request path rather than receiving a falsy result, and callers that check `if email is None` will never get that branch.",
+     "confidence": 0.96,
+     "suggested_patch": "@@ -8,3 +8,5 @@\n def get_email(users, name):\n     user = find_user(users, name)\n+    if user is None:\n+        return None\n     return user[\"email\"]\n"
+    }
+   ],
+   "gate": [
+    {
+     "decision": "rejected",
+     "reason": "patch_did_not_apply",
+     "verification": null,
+     "tests_passed": 0,
+     "tests_failed": 0
+    }
+   ]
+  }
+ ],
+ "corpus": "corpus",
+ "repeats": 3
+}

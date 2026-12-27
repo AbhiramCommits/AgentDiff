@@ -17,7 +17,7 @@ from .config import Settings
 from .metrics import COVERAGE_DELTA, GATE_DURATION, SUGGESTIONS
 from .models import Decision, Finding, GateReason
 from .observability import review_log_context
-from .reviewer import PROMPT_VERSION, LLMError, Reviewer
+from .reviewer import PROMPT_VERSION, LLMError, Reviewer, ReviewFinding
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +78,19 @@ def _parse_count(text: str, pattern: str) -> int:
     return int(match.group(1)) if match else 0
 
 
+def complete_patch(patch: str, file_path: str) -> str:
+    """Add the file header and final newline that models often leave out."""
+    patch = patch.strip("\n") + "\n"
+    if not re.search(r"^--- ", patch, re.MULTILINE):
+        path = file_path.removeprefix("a/").removeprefix("b/")
+        patch = f"--- a/{path}\n+++ b/{path}\n{patch}"
+    return patch
+
+
+def to_finding(finding: ReviewFinding) -> Finding:
+    return Finding(**finding.model_dump())
+
+
 class Gate:
     def __init__(self, settings: Settings, reviewer: Reviewer):
         self.settings = settings
@@ -131,20 +144,10 @@ class Gate:
                 head_sha,
             )
             baseline = await self._run_pytest(worktree)
-            if baseline.failed > 0:
-                return GateDecision(
-                    decision=Decision.REJECTED,
-                    reason=GateReason.TESTS_FAILED,
-                    tests_passed=baseline.passed,
-                    tests_failed=baseline.failed,
-                    coverage_before=baseline.coverage,
-                    duration_ms=self._elapsed(started),
-                )
-
             patch_file = worktree / "__agentdiff.patch"
-            patch_file.write_text(patch)
+            patch_file.write_text(complete_patch(patch, finding.file_path))
             try:
-                await self._git(worktree, "apply", "--3way", "__agentdiff.patch")
+                await self._git(worktree, "apply", "--3way", "--recount", "__agentdiff.patch")
             except GateExecutionError:
                 return GateDecision(
                     decision=Decision.REJECTED,
@@ -179,9 +182,13 @@ class Gate:
                     duration_ms=duration_ms,
                 )
 
-            verification = await self._verify_with_generated_test(
-                worktree, finding, patch
-            )
+            if baseline.failed > 0:
+                # The repository's own tests failed before the patch and pass after it.
+                verification = "verified"
+            else:
+                verification = await self._verify_with_generated_test(
+                    worktree, finding, patch
+                )
             return GateDecision(
                 decision=Decision.ACCEPTED,
                 reason=GateReason.TESTS_PASSED,

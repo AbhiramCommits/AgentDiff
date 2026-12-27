@@ -7,7 +7,9 @@ from pathlib import Path
 
 from agentdiff.bench import load_corpus
 
-CORPUS = Path(__file__).resolve().parents[1] / "bench" / "corpus"
+BENCH = Path(__file__).resolve().parents[1] / "bench"
+CORPUS = BENCH / "corpus"
+CASES = sorted(p for p in BENCH.glob("corpus*/*") if p.is_dir())
 
 
 def test_corpus_composition() -> None:
@@ -19,9 +21,7 @@ def test_corpus_composition() -> None:
 
 
 def test_every_patch_applies_and_ranges_are_in_bounds() -> None:
-    for case_dir in sorted(CORPUS.iterdir()):
-        if not case_dir.is_dir():
-            continue
+    for case_dir in CASES:
         with tempfile.TemporaryDirectory() as td:
             tree = Path(td)
             for source in (case_dir / "before").iterdir():
@@ -49,9 +49,7 @@ def test_every_patch_applies_and_ranges_are_in_bounds() -> None:
 
 
 def test_every_before_suite_passes() -> None:
-    for case_dir in sorted(CORPUS.iterdir()):
-        if not case_dir.is_dir():
-            continue
+    for case_dir in CASES:
         result = subprocess.run(
             [sys.executable, "-m", "pytest", "-q", "before"],
             cwd=case_dir,

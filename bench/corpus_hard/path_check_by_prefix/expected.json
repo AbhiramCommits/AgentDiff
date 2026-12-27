@@ -1,0 +1,14 @@
+{
+  "defects": [
+    {
+      "id": "path-check-by-prefix",
+      "file": "app.py",
+      "line_range": [
+        7,
+        7
+      ],
+      "category": "security",
+      "severity": "blocker"
+    }
+  ]
+}
