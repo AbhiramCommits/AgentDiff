@@ -5,29 +5,17 @@ description: |
   as a single PR comment. Rejected suggestions never fail the build; accepted
   findings at or above --fail-on severity do.
 
-  Usage (copy-paste into a workflow):
-  ```yaml
-  jobs:
-    agentdiff:
-      runs-on: ubuntu-latest
-      permissions:
-        contents: read
-        pull-requests: write
-      steps:
-        - uses: actions/checkout@v4
-          with:
-            fetch-depth: 0
-        - uses: actions/setup-python@v5
-          with:
-            python-version: "3.12"
-        - uses: your-org/agentdiff@main
-          with:
-            anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-  ```
-
 inputs:
   anthropic_api_key:
     description: "Anthropic API key. When empty (e.g. fork PRs where secrets are unavailable) the action skips with a warning."
+    required: false
+    default: ""
+  base_url:
+    description: "Base URL of another provider with the same API format. Leave empty for Claude."
+    required: false
+    default: ""
+  model:
+    description: "Model to review with. Leave empty for the default."
     required: false
     default: ""
   base_sha:
@@ -60,6 +48,8 @@ runs:
       shell: bash
       env:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
+        REVIEW_BASE_URL: ${{ inputs.base_url }}
+        REVIEW_MODEL: ${{ inputs.model }}
       run: |
         if [ -z "$ANTHROPIC_API_KEY" ]; then
           echo "::warning::ANTHROPIC_API_KEY is not set; skipping the agentdiff review (fork PRs cannot access secrets)."
@@ -77,6 +67,8 @@ runs:
         else
           HEAD="${{ github.event.pull_request.head.sha }}"
         fi
+        if [ -n "$REVIEW_BASE_URL" ]; then export ANTHROPIC_BASE_URL="$REVIEW_BASE_URL"; fi
+        if [ -n "$REVIEW_MODEL" ]; then export MODEL_ID="$REVIEW_MODEL"; fi
         python -m agentdiff gate \
           --base "$BASE" --head "$HEAD" \
           --repo "${{ inputs.repo_path }}" \

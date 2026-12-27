@@ -72,7 +72,7 @@ Validated:
 Not validated:
 - Claude models. They are the default in the code, but I have not run them.
 - Large or real pull requests. The diffs here are under 30 lines.
-- The GitHub Action with a real key.
+- The GitHub Action with a real key. In CI it loads and then skips the review, because no key is set.
 
 ## How to run
 
